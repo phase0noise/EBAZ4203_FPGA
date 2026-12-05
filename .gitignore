@@ -20,10 +20,11 @@ __pycache__/
 .venv/
 venv/
 
-# Local credentials and machine-specific settings.
+# Local credentials, development notes, and machine-specific settings.
 .env
 .env.*
 !.env.example
+/CLAUDE.md
 /.agents/
 /.codex/
 /.claude/

@@ -1,7 +1,7 @@
 # Daily workflow
 
-Everything goes through `.\dev.ps1` (run it without arguments for the list). It calls the real scripts,
-which you can also run directly.
+Use `.\dev.ps1` for the commands below. Run it without arguments to list tasks. It delegates to the
+scripts in `tools/`, `linux/`, `platform/`, and `pico/`, which can also be run directly.
 
 ## The loop
 

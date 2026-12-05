@@ -1,11 +1,12 @@
-# Getting started: from a stock EBAZ4203 to this setup
+# Getting started
 
-This is the path we took, in the order that works. Budget an afternoon; most of it is waiting for
-Vivado. Everything runs from a Windows PC (ours is a Windows Server VM with USB passthrough).
+Set up a stock EBAZ4203 for FPGA development and Linux boot over Ethernet. Allow an afternoon for
+wiring, drivers, and the first build. The reference host is a Windows Server VM with USB passthrough;
+the scripts run on Windows with PowerShell.
 
 ## 1. What you need
 
-| Item | Why |
+| Requirement | Purpose |
 | --- | --- |
 | EBAZ4203 board + 12 V supply | the board (the EBAZ4205 is a close sibling, see [hardware.md](hardware.md)) |
 | Raspberry Pi Pico (or Pico W) + USB cable | console bridge **and** JTAG cable, one device |
@@ -35,11 +36,18 @@ and gives you the logic analyzer.
 
 Cable the board's Ethernet port directly to the PC. Give that PC port the address **10.42.0.10/24**.
 
-## 3. PC setup
+## 3. Get the source and set up the PC
+
+Clone the private repository using a GitHub account with access:
 
 ```powershell
+git clone https://github.com/phase0noise/EBAZ4203.git
+cd EBAZ4203
 python -m pip install --user -r tools\requirements.txt          # pyserial, fdt, pyusb, libusb-package
 ```
+
+If you already have a checkout, run only the dependency installation from its root.
+Bitstreams, boot images, and Pico firmware are built locally; they are not included in Git.
 
 1. **Firewall.** Allow TFTP from the board, once, from an administrator PowerShell:
    `New-NetFirewallRule -DisplayName 'EBAZ TFTP' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 69 -RemoteAddress 10.42.0.20`
@@ -56,7 +64,7 @@ python -m pip install --user -r tools\requirements.txt          # pyserial, fdt,
 
 Open the COM port at 115200 8N1 (any terminal) and power-cycle the board. You will see the factory
 U-Boot, then `Hit 'd' to stop autoboot`. Without a key it boots the factory Linux (a miner; you cannot
-log in). Our tools always stop it at U-Boot and load everything into RAM.
+log in). The boot tool stops it at U-Boot and loads the development images into RAM.
 
 ## 5. Back up the NAND first
 
@@ -65,13 +73,14 @@ log in). Our tools always stop it at U-Boot and load everything into RAM.
 ```
 
 Read-only. Copies all six NAND partitions (38 MiB) into `backup\stock-<date>\`, each checked with a CRC
-computed on the board. **Keep this folder safe and off the PC too.** It is also where our boot flow takes
-the kernel from.
+computed on the board. **Keep a separate copy off the PC.** This folder is excluded from Git, and the
+Linux image builder needs it to extract the stock kernel. An existing verified backup can be restored
+to `backup\stock-<date>\` instead of taking another one.
 
 ## 6. Build and boot
 
 ```powershell
-.\dev.ps1 sim      # optional: simulate the FPGA design first (~5 min)
+.\dev.ps1 sim      # simulate the FPGA design before building (~5 min)
 .\dev.ps1 build    # FPGA bitstream (~25 min)
 .\dev.ps1 apps     # board programs + boot images (downloads its compiler on first use)
 .\dev.ps1 boot     # into the board's RAM; the first time it may need RESET (or JTAG) to catch U-Boot
@@ -83,6 +92,5 @@ FPGA itself, after `.\dev.ps1 sh "node on"`). Continue with [workflow.md](workfl
 
 ## If it does not work
 
-[troubleshooting.md](troubleshooting.md) lists everything that went wrong for us. The two most likely:
-TFTP blocked by the firewall (step 3.1), and a board that looks dead after a JTAG session (vector catch,
-explained there).
+Start with [troubleshooting.md](troubleshooting.md). Common causes are TFTP blocked by the firewall
+(step 3.1) and a board halted by reset vector catch after a JTAG session.

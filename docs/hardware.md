@@ -2,7 +2,7 @@
 
 ## The board
 
-| | |
+| Component | Details |
 | --- | --- |
 | SoC | Xilinx XC7Z010-1CLG400 (2x Cortex-A9 at 666 MHz, 17600 LUT, 60 BRAM36, 80 DSP) |
 | Memory | 512 MiB DDR3, 128 MiB NAND (Winbond W29N01HV) |

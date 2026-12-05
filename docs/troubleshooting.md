@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Everything here actually happened. Symptom first, then the cause we found and the fix.
+Observed failures, their causes, and fixes. Unresolved causes and untested leads are marked explicitly.
 
 ## The board
 

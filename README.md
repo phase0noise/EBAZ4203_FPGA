@@ -1,79 +1,138 @@
-# EBAZ4203: a Zynq-7010 dev board from a scrapped mining controller
+# EBAZ4203
 
-The EBAZ4203 is the control board of a retired cryptocurrency miner. Underneath it is a perfectly good
-**Xilinx Zynq-7010** (dual Cortex-A9 + 28k-cell FPGA), 512 MiB DDR3, 128 MiB NAND, 100 Mbit Ethernet and
-three pin headers. This project turns one into a development platform **without an SD card and without
-ever writing its flash**: everything is loaded into RAM over Ethernet, so a power cycle always brings
-back the factory firmware.
+FPGA and embedded Linux development on a repurposed EBAZ4203 mining controller.
 
-What you get, all verified on a real board:
+The board has a Xilinx Zynq-7010, two Cortex-A9 cores, 512 MiB DDR3, 128 MiB NAND,
+and 100 Mbit Ethernet. This repository contains the FPGA design, Linux image builders,
+board programs, and Windows tools needed to use it as a development board.
 
-- **A base FPGA design** (`platform/`) that keeps the board's Ethernet alive in the fabric (the PHY is
-  wired to the FPGA, not the CPU), plus 44 header/LED pins, 4 dithered PWM channels, 2 UARTs, I2C, SPI.
-- **Our own Linux** booted over TFTP into RAM: the stock 4.6 kernel, our device tree, our BusyBox
-  userland, telnet and a web dashboard at `http://10.42.0.20/`.
-- **Networking done in logic:** a passive tap that counts and captures every frame, a packet engine
-  (match rules, hardware timestamps, triggers, commands carried in packets), and a *network node*: the
-  FPGA has its own IP (`10.42.0.21`) and answers ping, ARP, UDP echo and register access, and streams
-  telemetry, all without the CPU.
-- **JTAG through a Raspberry Pi Pico** (custom firmware): program the FPGA, reset the board, and use a
-  built-in logic analyzer (ILA) that captures real Ethernet frames off the wire.
-- **One-command workflow** from a Windows PC: `.\dev.ps1 build`, `boot`, `test`, `run`, `jtag ...`.
+Boot images are loaded over Ethernet into RAM. There is no SD card requirement and
+no NAND installation: a power cycle boots the factory firmware again. A Raspberry Pi
+Pico provides the serial console and JTAG connection.
 
-## Quick start
+[Setup guide](docs/getting-started.md) · [Hardware and wiring](docs/hardware.md) ·
+[Daily workflow](docs/workflow.md) · [Test results](docs/status.md)
 
-If you already have the PC side set up (see [docs/getting-started.md](docs/getting-started.md)):
+## What it does
+
+| Component | Capabilities |
+| --- | --- |
+| FPGA base design | Keeps Ethernet connected to the CPU; routes 42 header pins and two LEDs; provides four dithered PWM channels, two UARTs, I2C, and SPI |
+| Linux environment | Stock Linux 4.6 kernel, patched device tree, BusyBox initramfs, telnet console, and a web dashboard |
+| Ethernet experiments | Frame counters and capture, packet matching, hardware timestamps, triggers, and commands carried in packets |
+| Independent FPGA network node | ARP, ping, UDP echo, register access, and telemetry handled in logic without the CPU |
+| Debug tools | Pico JTAG programming and reset, plus Vivado ILA capture and Ethernet frame decoding |
+
+The Ethernet PHY is wired to the FPGA, so the fabric must provide the path between
+the PHY and the CPU's Ethernet controller. Keep that path in place when modifying
+the design. See the [hardware notes](docs/hardware.md#ethernet-phy-verified).
+
+## First setup
+
+The supported workflow uses **Windows, PowerShell, Vivado ML 2025.2, and Python 3**.
+You will also need the board's 12 V supply, a dedicated Ethernet connection, and a
+Raspberry Pi Pico wired for serial and JTAG.
 
 ```powershell
-.\dev.ps1 doctor     # checks every tool, driver and connection
-.\dev.ps1 boot       # bitstream + Linux into the board's RAM, about a minute, no buttons
-.\dev.ps1 test       # hardware regression test, about two minutes
-.\dev.ps1            # list of all tasks
+git clone https://github.com/phase0noise/EBAZ4203.git
+cd EBAZ4203
+python -m pip install --user -r tools\requirements.txt
 ```
 
-## Documentation
+Follow the [setup guide](docs/getting-started.md) for Pico wiring and firmware, the
+USB driver, and the TFTP firewall rule. The defaults are console **COM4** and PC
+address **10.42.0.10/24** on the adapter connected to the board.
 
-| | |
+Once those are configured:
+
+```powershell
+.\dev.ps1 doctor     # Check tools, drivers, and connections
+.\dev.ps1 backup     # Read and verify the factory NAND backup
+.\dev.ps1 sim        # Run the FPGA simulation
+.\dev.ps1 build      # Build the bitstream (about 25 minutes)
+.\dev.ps1 apps       # Build board programs and Linux boot images
+.\dev.ps1 boot       # Load the FPGA design and Linux into RAM
+.\dev.ps1 test       # Run the hardware regression checks
+```
+
+**The factory backup is required to build the Linux images:** the builder extracts
+the kernel from `backup/stock-*/nand-linux.bin`. If you already have a verified
+backup, restore it into `backup/` instead of taking another one. Backups and build
+outputs are excluded from Git; keep a separate copy of the backup off this PC.
+
+## Using the board
+
+| Address | Purpose |
 | --- | --- |
-| [docs/getting-started.md](docs/getting-started.md) | From a stock board to this setup: wiring, PC setup, first boot |
-| [docs/hardware.md](docs/hardware.md) | The board: pin maps (verified vs. candidate), Ethernet PHY, JTAG/console wiring, NAND, boot flow |
-| [docs/workflow.md](docs/workflow.md) | Daily development: build, boot, programs, adding hardware, JTAG and the ILA |
-| [docs/registers.md](docs/registers.md) | Memory map and every register the FPGA design exposes |
-| [docs/troubleshooting.md](docs/troubleshooting.md) | Symptom, cause, fix: everything that cost us time |
-| [docs/status.md](docs/status.md) | What works, what is verified how, what does not |
-| [docs/roadmap.md](docs/roadmap.md) | Where this goes next |
+| `10.42.0.10` | PC: TFTP server and development tools |
+| `10.42.0.20` | Linux: telnet console and dashboard at `http://10.42.0.20/` |
+| `10.42.0.21` | FPGA network node, enabled with `node on` after each boot |
 
-## Layout
+```powershell
+.\dev.ps1 sh "uname -a" "ebazctl pins"  # Run commands on Linux
+.\dev.ps1 run ditherpwm test           # Compile, transfer, and run a board program
+.\dev.ps1 jtag scan                   # Check the JTAG chain
+.\dev.ps1 sh "node on"                # Enable the FPGA network node
+.\dev.ps1 regs id                     # Read FPGA registers over UDP
+.\dev.ps1 regs watch                  # Watch Ethernet counters
+```
 
-| Folder | Contents |
+Run `.\dev.ps1` for all commands. The [workflow guide](docs/workflow.md) covers
+adding peripherals, writing board programs, capturing ILA traces, and streaming
+telemetry. Register addresses are in the [register map](docs/registers.md).
+
+## Current state and limits
+
+The [recorded hardware results](docs/status.md) include a passing 7/7 regression
+run, timing closure at 125 MHz, Linux networking, FPGA packet handling, and Pico
+JTAG programming. That page distinguishes measured results from untested changes.
+
+- **Pin coverage:** only DATA3 pins 19/20 and the LEDs have been physically verified.
+  Other header assignments are candidates from the EBAZ4205 map. UART, I2C, and SPI
+  checks so far use internal loopbacks.
+- **FPGA networking:** the node has one reply buffer and dropped about 0.2% of
+  requests during the recorded load test.
+- **Known faults:** XADC temperature/voltage conversion does not work. Programming
+  through Linux's `/dev/xdevcfg` hung the board; use U-Boot or JTAG.
+- **Boot support:** the current system uses the stock Linux 4.6 kernel. A modern
+  kernel and standalone boot without the PC are future work.
+
+See [troubleshooting](docs/troubleshooting.md) for known failure modes and fixes,
+and the [roadmap](docs/roadmap.md) for planned work.
+
+## Repository layout
+
+| Path | Contents |
 | --- | --- |
-| `platform/` | FPGA design: `rtl/` Verilog, `sim/` self-checking testbench, `build.tcl`, `ebaz4203.xdc` pins |
-| `apps/` | C programs for the board (`ebazctl`, `pkt`, `node`, `ditherpwm`, `webdash`) and `ebaz_pl.h` |
-| `linux/` | Builders for the boot images (kernel extract, patched device tree, initramfs) |
-| `tools/` | PC side: `ebaz.py` (TFTP + console + boot), JTAG/ILA, register access over UDP, stream viewer, tests |
-| `pico/` | Firmware for the Pico that is the console bridge and the JTAG cable |
-| `board/` | Reference material read from the stock board (device tree, kernel config) |
-| `legacy/` | The first bring-up designs, still buildable |
-| `dist/` | **Generated** (bitstreams, boot images, logs, caches): delete freely, it is all rebuilt |
-| `backup/` | **Irreplaceable**: the board's factory NAND contents. Never delete; keep a copy elsewhere |
+| [`platform/`](platform/) | Verilog, self-checking simulation, Vivado build script, and pin constraints |
+| [`apps/`](apps/) | Board programs, dashboard, and register definitions |
+| [`linux/`](linux/) | Kernel extraction, device-tree patching, and initramfs builders |
+| [`tools/`](tools/) | Boot and TFTP tools, JTAG/ILA tools, UDP clients, and hardware tests |
+| [`pico/`](pico/) | Pico serial/JTAG firmware and its build script |
+| [`board/`](board/) | Factory device tree and kernel configuration |
+| [`docs/`](docs/) | Setup, hardware, workflow, register map, test results, and troubleshooting |
+| [`legacy/`](legacy/) | Small bring-up designs for loading a bitstream and testing AXI, GPIO, and UART |
+| [`dev.ps1`](dev.ps1) | Entry point for development commands |
 
-Git tracks the sources and board reference files. Generated output, bitstreams, caches and `backup/`
-are excluded. After cloning, restore your factory NAND backup into `backup/` or create one with
-`.\dev.ps1 backup` before building the Linux images; the kernel is extracted from that backup.
+Local builds go into `dist/`; Vivado scratch files and toolchains live under
+`%LOCALAPPDATA%\EBAZ4203`. Factory NAND dumps stay in `backup/`. These generated
+and local files are not included in the repository.
 
-## Safety
+## Hardware precautions
 
-- Pins 1 and 2 of each DATA header carry **12 V**. Logic pins are 3.3 V and not 5 V tolerant.
-- Nothing here writes the NAND. Back it up anyway (`.\dev.ps1 backup`) before experimenting.
-- The factory image tries to mine for someone's pool account when it gets a network; keep the board on
-  a direct cable.
-- The board-side services (telnet, dashboard, FPGA register access) have **no authentication**. They are
-  meant for a point-to-point development cable only.
+- **Pins 1 and 2 of every DATA header carry 12 V.** Logic signals are 3.3 V and are
+  not 5 V tolerant. Check the [pin map](docs/hardware.md#header-pins) before connecting anything.
+- Back up the NAND before experimenting. The development workflow reads the
+  factory firmware and loads new images into RAM without writing NAND.
+- Keep the board on a direct Ethernet cable to the development PC. The factory
+  image contains mining software; the development services have no authentication.
+- After a JTAG session, reset through `.\dev.ps1 jtag reset` or boot through
+  `.\dev.ps1 boot` to avoid the documented ARM reset-vector-catch issue.
 
-## Credits
+## References and upstream work
 
-Pin and PHY information started from the EBAZ4205 community:
-[xjtuecho/EBAZ4205 wiki](https://github.com/xjtuecho/EBAZ4205/wiki) and
-[KeitetsuWorks/EBAZ4205](https://github.com/KeitetsuWorks/EBAZ4205) (MIT). The Pico JTAG firmware is
-adapted from [kholia/xvc-pico](https://github.com/kholia/xvc-pico) (MIT). The board's userland is
-Debian's static BusyBox.
+- [xjtuecho/EBAZ4205 wiki](https://github.com/xjtuecho/EBAZ4205/wiki) and
+  [KeitetsuWorks/EBAZ4205](https://github.com/KeitetsuWorks/EBAZ4205) (MIT) provided
+  starting points for pin and PHY information. Unmeasured pins remain marked as candidates.
+- The Pico JTAG firmware is adapted from [kholia/xvc-pico](https://github.com/kholia/xvc-pico) (MIT).
+- The initramfs uses Debian's static BusyBox package.

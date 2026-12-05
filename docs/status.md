@@ -1,16 +1,17 @@
 # Status
 
-State on 2026-12-04, design version `0x00040000`. "Verified" means tested on the real board, with the
-numbers below; `.\dev.ps1 test` repeats the main checks (7/7 passing).
+Recorded on 2026-12-04, design version `0x00040000`. "Verified" means tested on the physical board,
+with the measurements below. The recorded `.\dev.ps1 test` run passed 7/7 checks; run it again to
+check a new build.
 
-## Works
+## Verified on hardware
 
 | Capability | How it was verified |
 | --- | --- |
-| Own FPGA design with its own Ethernet path (no stock bitstream) | boots, TFTP and Linux networking through it |
+| Project FPGA design with an Ethernet path (no stock bitstream) | boots, TFTP and Linux networking through it |
 | Bitstream build from scripts | timing met at 125 MHz, WNS +0.164 ns (with ILA); 51 % of LUTs, 7 of 60 BRAM, 80 DSP free |
 | Load bitstream over TFTP from U-Boot | 0.3 s per bitstream |
-| Our Linux over TFTP into RAM | eth0 100/Full, telnet, dashboard, LEDs, PL access |
+| Linux over TFTP into RAM | eth0 100/Full, telnet, dashboard, LEDs, PL access |
 | Factory NAND backup | 6 partitions, 38 MiB, CRC-checked against the board |
 | 4 dithered PWM channels, float duty from Linux | measured duty equals the Q0.24 request, 0 cycles error in 2^24 |
 | 2 UARTs, I2C, SPI, pin mux | internal loopbacks (`ebazctl selftest`) |
@@ -22,9 +23,9 @@ numbers below; `.\dev.ps1 test` repeats the main checks (7/7 passing).
 | ILA over JTAG | received and sent frames captured off the MII wires and decoded with FCS OK; node state machine recorded cycle by cycle |
 | Hands-free operation | `boot` recovers the board from factory Linux or a hang via JTAG reset |
 
-## Does not work / not done
+## Known limitations and pending work
 
-| | |
+| Item | Current state |
 | --- | --- |
 | On-chip temperature and voltages (XADC) | never converts; cause unproven |
 | Reprogramming the PL from Linux (`/dev/xdevcfg`) | hung the board; use U-Boot or JTAG |
