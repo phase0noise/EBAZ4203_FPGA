@@ -1,0 +1,11 @@
+# Keep source files consistent across Windows and Linux checkouts.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Board reference data and firmware are binary.
+*.dtb binary
+*.bit binary
+*.bin binary
+*.uf2 binary

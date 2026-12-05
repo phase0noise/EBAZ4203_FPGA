@@ -1,0 +1,39 @@
+# Generated builds, downloads, logs and captures.
+/dist/
+build/
+.Xil/
+*.bit
+*.bit.bin
+*.uf2
+*.jou
+*.log
+*.wdb
+*.vcd
+*.vvp
+
+# Factory NAND dumps stay local; keep a separate backup of this folder.
+/backup/
+
+# Python caches and virtual environments.
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local credentials and machine-specific settings.
+.env
+.env.*
+!.env.example
+/.agents/
+/.codex/
+/.claude/
+/.vscode/
+/.idea/
+
+# Editor and operating-system files.
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

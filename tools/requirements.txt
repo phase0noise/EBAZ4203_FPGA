@@ -1,0 +1,5 @@
+# Python packages for the VM-side tools (python -m pip install --user -r tools\requirements.txt)
+pyserial
+fdt
+pyusb
+libusb-package

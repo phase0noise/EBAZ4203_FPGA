@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EBAZ4203 dev board</title>
+<style>
+body{font:14px system-ui,sans-serif;background:#10141a;color:#dde3ea;margin:0;padding:16px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;margin:0 0 8px;color:#8cc8ff;text-transform:uppercase;letter-spacing:.05em}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}
+section{background:#1a212b;border-radius:8px;padding:12px}
+table{border-collapse:collapse;width:100%}td,th{padding:2px 6px;text-align:right;font-variant-numeric:tabular-nums}
+td:first-child,th:first-child{text-align:left}
+pre{background:#0b0e12;padding:8px;border-radius:4px;white-space:pre-wrap;word-break:break-all;min-height:1.4em;max-height:160px;overflow:auto;margin:8px 0}
+button,input,select{background:#273140;color:#eef;border:1px solid #46566b;border-radius:4px;padding:4px 8px;font:inherit}
+button.on{background:#2f6fb3}label{margin-right:10px;white-space:nowrap}
+.pad{display:inline-block;width:13px;height:13px;margin:1px;border-radius:3px;background:#2b3442}.pad.hi{background:#37c88a}
+.big{font-size:22px;margin-right:16px}small{color:#8b98a8}
+</style></head><body>
+<h1>EBAZ4203 dev board</h1><small id="hdr">connecting...</small>
+<div class="grid">
+<section><h2>LEDs</h2>
+<div id="modes"></div>
+<p>green <input id="sg" type="range" min="0" max="1000" value="500"><br>red <input id="sr" type="range" min="0" max="1000" value="100"></p>
+<small id="ledinfo"></small></section>
+<section><h2>Chip</h2><div id="chip"></div></section>
+<section><h2>Ethernet tap (counted in FPGA logic)</h2><table id="net"></table>
+<p><button id="clr">clear</button> capture <select id="et"><option value="0">any</option><option value="800">IPv4</option><option value="806">ARP</option><option value="86dd">IPv6</option></select>
+<button id="grx">grab rx</button> <button id="gtx">grab tx</button></p><pre id="cap"></pre></section>
+<section><h2>Packet engine (acts without the CPU)</h2>
+<table id="rules"></table><p id="lat"></p><p id="netcmd"></p>
+<p><button id="pk">re-arm and clear</button> <small>Pick LED mode "packet engine": green follows command packets, red flashes on each command. From the VM: <code>python tools\netcmd.py sweep</code></small></p>
+<pre id="ev"></pre></section>
+<section><h2>Network node in logic &middot; 10.42.0.21</h2>
+<p id="node"></p><p><button id="non">on</button> <button id="noff">off</button>
+<small>The fabric answers ARP, ping and UDP at its own address. From the VM: <code>ping 10.42.0.21</code>, <code>python tools\fpgaregs.py id</code></small></p></section>
+<section><h2>Pin functions</h2><div id="mux"></div><p id="pads"></p><small>DATA1 / DATA2 / DATA3 pin levels, then the two LEDs. Connector pins 1 and 2 carry 12 V.</small></section>
+<section><h2>UART0 &middot; DATA3-19 TX, 20 RX &middot; 115200</h2><pre id="u0"></pre><input id="t0" placeholder="text"> <button id="b0">send</button></section>
+<section><h2>UART1 &middot; DATA3-17 TX, 18 RX &middot; 115200</h2><pre id="u1"></pre><input id="t1" placeholder="text"> <button id="b1">send</button></section>
+<section><h2>SPI / I2C</h2><input id="sp" value="9f000000"> <button id="bsp">SPI transfer</button> <button id="bi2c">I2C scan</button><pre id="msg"></pre>
+<small>SPI: DATA3-5 SCK, 6 MOSI, 7 MISO, 8 CS. I2C: DATA3-15 SCL, 16 SDA. Enable the pins above first.</small></section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const MODES = [["off","off"],["net","network activity (silicon)"],["manual","manual"],["breathe","breathe"],["packet","packet engine"]];
+const RULES = ["ARP (logged)","remote command, UDP 4242","ping request received","ping reply sent"];
+const MUX = [["UART0",1],["UART1",2],["I2C",4],["SPI",8],["loop UART0",256],["loop UART1",512],["loop SPI",2048]];
+const NAMES = ["frames","bytes","CRC errors","broadcast","multicast","ARP","IPv4","IPv6","max length","last length"];
+let last = null;
+async function set(q) {
+  const j = await (await fetch("/api/set?" + q)).json();
+  if (j.msg) $("msg").textContent = j.msg;
+  tick();
+}
+for (const [id, label] of MODES) {
+  const b = document.createElement("button"); b.textContent = label; b.id = "m_" + id;
+  b.onclick = () => set("led=" + id); $("modes").append(b, " ");
+}
+for (const [label, bit] of MUX) {
+  const l = document.createElement("label"), c = document.createElement("input");
+  c.type = "checkbox"; c.dataset.bit = bit;
+  c.onchange = () => set("mux=" + [...$("mux").querySelectorAll("input")].reduce((v, x) => v | (x.checked ? +x.dataset.bit : 0), 0));
+  l.append(c, " " + label); $("mux").append(l);
+}
+$("sg").oninput = e => set("led=manual&green=" + e.target.value / 1000);
+$("sr").oninput = e => set("led=manual&red=" + e.target.value / 1000);
+$("clr").onclick = () => set("clear=1");
+$("pk").onclick = () => set("pkt=1");
+$("non").onclick = () => set("node=on"); $("noff").onclick = () => set("node=off");
+$("grx").onclick = () => set("capture=" + $("et").value);
+$("gtx").onclick = () => set("dir=tx&capture=" + $("et").value);
+for (const n of [0, 1]) $("b" + n).onclick = () => { set("u" + n + "=" + encodeURIComponent($("t" + n).value + "\r\n")); $("t" + n).value = ""; };
+$("bsp").onclick = () => set("spi=" + encodeURIComponent($("sp").value));
+$("bi2c").onclick = () => set("i2cscan=1");
+async function tick() {
+  let j;
+  try { j = await (await fetch("/api/status")).json(); } catch (e) { $("hdr").textContent = "board not answering"; return; }
+  $("hdr").textContent = `up ${j.uptime.toFixed(0)} s, load ${j.load}, ${(j.memfree / 1024).toFixed(0)} MB free`;
+  $("chip").innerHTML = j.temp < -200 ? "no sensor data<br><small>the XADC answers but never completes a conversion on this board</small>"
+    : `<span class="big">${j.temp.toFixed(1)} &deg;C</span><br>VCCINT ${j.vccint.toFixed(3)} V<br>VCCAUX ${j.vccaux.toFixed(3)} V`;
+  for (const [id] of MODES) $("m_" + id).className = j.ledmode === id ? "on" : "";
+  $("ledinfo").textContent = `hardware measured duty: green ${(100 * j.meas0).toFixed(3)} %, red ${(100 * j.meas1).toFixed(3)} %`;
+  const now = performance.now() / 1000, dt = last ? now - last.t : 0;
+  const rate = d => dt ? ((j[d][1] - last.j[d][1]) * 8 / dt / 1000).toFixed(1) + " kbit/s" : "-";
+  $("net").innerHTML = "<tr><th></th><th>receive</th><th>transmit</th></tr>" +
+    NAMES.map((n, i) => `<tr><td>${n}</td><td>${j.rx[i]}</td><td>${j.tx[i]}</td></tr>`).join("") +
+    `<tr><td>rate</td><td>${rate("rx")}</td><td>${rate("tx")}</td></tr>`;
+  last = { t: now, j };
+  $("cap").textContent = j.cap || "";
+  const [nc, na, np, nu, nr, nt, nd, nl] = j.node;
+  $("node").textContent = (nc & 1 ? "ON" : "off") + ` - replies: ARP ${na}, ping ${np}, UDP echo ${nu}, register packets ${nr}; frames injected ${nt}, dropped ${nd}; last reply started ${nl} us after the request ended`;
+  $("rules").innerHTML = "<tr><th>rule</th><th>hits</th></tr>" + RULES.map((n, i) => `<tr><td>${i} ${n}</td><td>${j.hits[i]}</td></tr>`).join("");
+  const [ln, last_, mn, avg, mx] = j.lat;
+  $("lat").textContent = ln ? `Linux ping response, timed in silicon: last ${last_} Âµs, min ${mn}, avg ${avg}, max ${mx} (${ln} samples)` : "ping the board to measure how long Linux takes to answer";
+  $("netcmd").textContent = `commands executed: ${j.netcmd[0]}, network PWM duty ${(100 * j.netcmd[1]).toFixed(3)} %`;
+  $("ev").textContent = j.events.map(e => `${e[0].toFixed(6)} s  rule ${e[1]} ${e[2] ? "tx" : "rx"} ${e[3]} B  ${e[4]}`).join("\n") || "no events yet";
+  for (const c of $("mux").querySelectorAll("input")) c.checked = !!(j.mux & +c.dataset.bit);
+  let h = "";
+  for (let i = 0; i < 44; i++) {
+    const level = i < 32 ? (j.padlo >>> i) & 1 : (j.padhi >>> (i - 32)) & 1;
+    h += (i === 14 || i === 28 || i === 42 ? " &nbsp; " : "") + `<span class="pad${level ? " hi" : ""}" title="pad ${i}"></span>`;
+  }
+  $("pads").innerHTML = h;
+  $("u0").textContent = j.uart0; $("u1").textContent = j.uart1;
+}
+setInterval(tick, 1000); tick();
+</script></body></html>
