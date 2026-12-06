@@ -13,6 +13,10 @@ Pico provides the serial console and JTAG connection.
 [Setup guide](docs/getting-started.md) · [Hardware and wiring](docs/hardware.md) ·
 [Daily workflow](docs/workflow.md) · [Test results](docs/status.md)
 
+
+<img width="3000" height="4000" alt="unnamed22" src="https://github.com/user-attachments/assets/5b7589c0-0511-4a62-8f83-a8208b5d6f74" />
+
+
 ## What it does
 
 | Component | Capabilities |
@@ -120,7 +124,7 @@ and local files are not included in the repository.
 
 ## Hardware precautions
 
-- **Pins 1 and 2 of every DATA header carry 12 V.** Logic signals are 3.3 V and are
+- **Pins 1 and 2 of every DATA header carry 12 V. (AMENDMENT THE 2,3 DATA PLUGS HAVE 3.3V NOT 12V ON THOSE PINS)** Logic signals are 3.3 V and are 
   not 5 V tolerant. Check the [pin map](docs/hardware.md#header-pins) before connecting anything.
 - Back up the NAND before experimenting. The development workflow reads the
   factory firmware and loads new images into RAM without writing NAND.
